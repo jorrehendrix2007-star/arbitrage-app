@@ -212,6 +212,7 @@ fetch(API_URL)
   .then(r => r.json())
   .then(data => { D = data; toon('Overzicht'); })
   .catch(() => { document.querySelector('main').innerHTML = '<section><p>Kon data niet laden.</p></section>'; });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
 </body>
 </html>
