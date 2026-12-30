@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>Arbitrage</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    body{font-family:Roboto,Arial,sans-serif;background:#000;color:#eee;margin:0;padding:12px}
+    nav,main{max-width:420px;margin:0 auto}
+    nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:10px;background:#1f1f1f;border-radius:16px;padding:4px}
+    button{background:#2a2a2a;color:#eee;border:0;border-radius:12px;padding:11px 4px;font:13px Roboto,Arial,sans-serif}
+    nav button{background:none;color:#999}
+    nav button.actief{background:#eee;color:#000;font-weight:500}
+    main button{width:100%}
+    button:disabled{opacity:.4}
+    section{background:#1f1f1f;border-radius:16px;padding:14px;margin-bottom:10px}
+    h2{font-size:12px;font-weight:400;color:#999;margin:0 0 8px}
+    p{margin:6px 0;font-size:14px;white-space:pre-wrap;line-height:1.4}
+    .drie{display:flex;justify-content:space-between;gap:8px}
+    .label{font-size:12px;color:#999}
+    .groot{font-size:23px;font-weight:500;white-space:nowrap}
+    .lijn{border-top:1px solid #333;margin-top:10px;padding-top:10px}
+    .rij{display:grid;grid-template-columns:96px 1fr 52px;gap:8px;align-items:center;font-size:13px;margin:8px 0}
+    .rij span:last-child{text-align:right}
+    .balk{height:8px;border-radius:4px;background:#8e8e93}
+    table{width:100%;border-collapse:collapse;font-size:13px}
+    th{font-weight:400;color:#999;padding:4px 0;text-align:center}
+    td{padding:6px 0;border-top:1px solid #2c2c2c;text-align:center}
+    th:first-child,td:first-child{text-align:left}
+    th:not(:first-child),td:not(:first-child){width:56px}
+    .item{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid #2c2c2c;font-size:14px;line-height:1.4}
+    .item small{display:block;color:#999;font-size:12px}
+    .club{font-weight:500;margin-top:10px}
+    .rol{background:#2e4a3a;color:#9fe1cb;border-radius:10px;padding:2px 10px;font-size:12px;white-space:nowrap}
+    .k{display:inline-block;width:10px;height:14px;border-radius:2px;vertical-align:-2px}
+    .geel{background:#f2c94c} .rood{background:#eb5757}
+    .dubbel{display:inline-block;position:relative;width:17px;height:16px;vertical-align:-3px}
+    .dubbel .k{position:absolute;left:0;top:0;transform:rotate(-8deg)}
+    .dubbel .k + .k{left:6px;top:2px;transform:rotate(8deg);box-shadow:0 0 0 1px #1f1f1f}
+    .ic{flex:0 0 18px;padding-top:2px}
+    .kaarten{display:flex;gap:22px;margin:4px 0 8px;font-size:15px;align-items:center}
+    input,select,textarea{width:100%;box-sizing:border-box;background:#2a2a2a;color:#eee;border:0;border-radius:12px;padding:12px;font:15px Roboto,Arial,sans-serif;margin-bottom:8px}
+    #zoek{background:#1f1f1f;margin-bottom:10px}
+  </style>
+</head>
+<body>
+<nav></nav>
+<main><section><p>Data laden...</p></section></main>
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbxGmRq-0ppRFDaDp4zMhrX9ApGPVMmzBbct8-D3fym-lyqg2affg7qQk5RId4vnkskm1w/exec';
+let D = null;
+
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
+const basis = s => norm(String(s).replace(/ (B|U\d+)$/i,''));
+const kaart = (titel, inhoud) => '<section><h2>' + titel + '</h2>' + (inhoud || '<p>Nog niets.</p>') + '</section>';
+const balken = lijst => {
+  const max = Math.max(1, ...lijst.map(x => x[1]));
+  return lijst.map(x => '<div class="rij"><span>' + esc(x[0]) + '</span><span><div class="balk" style="width:' +
+    (100 * x[1] / max) + '%"></div></span><span>' + (x[2] || x[1]) + '</span></div>').join('');
+};
+const tel = waarden => {
+  const t = {};
+  waarden.filter(Boolean).forEach(w => { const k = norm(w); t[k] = t[k] || [w, 0]; t[k][1]++; });
+  return Object.values(t).sort((a, b) => b[1] - a[1]);
+};
+const ic = soort => soort === 'Geel' ? '<span class="k geel" title="geel"></span>' :
+  soort === 'Rood' ? '<span class="k rood" title="rood"></span>' :
+  '<span class="dubbel" title="2de geel"><span class="k geel"></span><span class="k rood"></span></span>';
+const item = (links, titel, onder, rechts) => '<div class="item">' + (links ? '<span class="ic">' + links + '</span>' : '') +
+  '<span style="flex:1">' + titel + '<small>' + onder + '</small></span>' + (rechts || '') + '</div>';
+const tabel = (koppen, rijen) => rijen.length ? '<table><tr>' + koppen.map(k => '<th>' + k + '</th>').join('') + '</tr>' +
+  rijen.map(r => '<tr>' + r.map(c => '<td>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</table>' : '';
+const cel = (label, waarde) => '<div><div class="label">' + label + '</div><div class="groot">' + waarde + '</div></div>';
+const lijnen = l => l.slice().sort((a, b) => b.s.localeCompare(a.s) || b.t - a.t).map(m =>
+  item('', esc(m.thuis + ' - ' + m.uit), esc((m.d || m.s) + ' · ' + m.rol + ' ' + m.cat))).join('');
+const notitieHtml = l => l.map(n => '<div class="item"><span style="flex:1;white-space:pre-wrap"><b>' + esc(n.w) + '</b>\n' +
+  (n.goed ? '+ ' + esc(n.goed) + '\n' : '') + (n.beter ? '→ ' + esc(n.beter) : '') + '</span></div>').join('');
+
+const schermen = {
+  Overzicht() {
+    const S = D.seizoenen;
+    const totaal = S.reduce((a, s) => a + s.euro, 0);
+    const som = veld => S.reduce((a, s) => a + s[veld], 0);
+    return kaart('Carrière', '<div class="drie">' + cel('Matchen', D.matchen.length) +
+        cel('Verdiend', '€' + totaal.toFixed(2).replace('.', ',')) + '</div>' +
+        '<div class="drie lijn">' + cel('Gefloten', som('fluit')) + cel('Gevlagd', som('vlag')) + cel('Peter', som('peter')) + '</div>') +
+      kaart('Matchen per seizoen', balken(S.map(s => [s.naam, s.fluit + s.vlag + s.peter]))) +
+      kaart('Rollen per seizoen', tabel(['Seizoen', 'Gefloten', 'Gevlagd', 'Peter'], S.map(s => [s.naam, s.fluit, s.vlag, s.peter]))) +
+      kaart('Verdiensten', balken(S.map(s => [s.naam, s.euro, '€' + Math.round(s.euro)]))) +
+      kaart('Kaarten', tabel(['Seizoen', ic('Geel'), ic('2de geel'), ic('Rood')],
+        S.filter(s => s.kaart).map(s => [s.naam, s.kaart.g1, s.kaart.g2, s.kaart.r]))) +
+      kaart(ic('Geel') + ' 1ste geel per match', balken(S.filter(s => s.kaart && s.kaart.m).map(s =>
+        [s.naam, s.kaart.g1 / s.kaart.m, (s.kaart.g1 / s.kaart.m).toFixed(1).replace('.', ',')]))) +
+      kaart('Categorieën', balken(tel(D.matchen.map(m => m.cat)).slice(0, 10)));
+  },
+  Clubs() {
+    return '<input id="zoek" placeholder="Zoek een club" oninput="zoek()"><div id="res">' + topClubs() + '</div>';
+  },
+  Volgende() {
+    const v = D.volgende;
+    if (!v) return kaart('Volgende match', '<p>Geen match in je agenda.</p>');
+    const alles = norm(v.ploegen);
+    const raakt = naam => basis(naam).length >= 3 && alles.includes(basis(naam));
+    const eerder = D.matchen.filter(m => raakt(m.thuis) || raakt(m.uit));
+    const namen = eerder.flatMap(m => [m.thuis, m.uit]).filter(raakt).map(basis);
+    const notities = D.notities.filter(n => namen.some(x => norm(n.w).includes(x)) || norm(n.w).includes(alles));
+    const gegeven = [...new Set(D.kaarten.filter(k => raakt(k.club)).map(k => k.club))].map(club =>
+      '<p class="club">' + esc(club) + '</p>' + D.kaarten.filter(k => k.club === club).map(k =>
+        item(ic(k.kaart), esc(k.nr ? 'nr. ' + k.nr : 'staf/onbekend') + (k.min ? ' · ' + esc(k.min) + "'" : ''),
+          esc((k.d ? k.d + ' · ' : '') + k.w))).join('')).join('');
+    return kaart('Volgende match', '<div class="drie"><span>' + esc(v.wanneer) + '</span><span class="rol">' + esc(v.rol) + '</span></div>' +
+        '<p class="groot" style="white-space:normal;font-size:20px">' + esc(v.ploegen) + '</p>') +
+      kaart('Eerder gegeven kaarten', gegeven) +
+      kaart('Eerder met deze ploegen', lijnen(eerder)) + kaart('Je notities', notitieHtml(notities));
+  },
+  Logboek() {
+    const recent = D.matchen.filter(m => m.t && m.t <= Date.now()).sort((a, b) => b.t - a.t).slice(0, 10)
+      .map(m => m.d + ' ' + m.thuis + ' - ' + m.uit);
+    return kaart('Nieuwe notitie', '<select id="w">' + recent.map(r => '<option>' + esc(r) + '</option>').join('') + '</select>' +
+        '<textarea id="goed" rows="3" placeholder="Wat ging goed?"></textarea>' +
+        '<textarea id="beter" rows="3" placeholder="Wat kan beter?"></textarea>' +
+        '<button onclick="bewaar(this)">Bewaren</button><p id="status"></p>') +
+      kaart('AI-coach', '<button onclick="coach(this)">Analyseer mijn notities</button><p id="advies"></p>') +
+      kaart('Vorige notities', notitieHtml(D.notities));
+  }
+};
+
+function topClubs() {
+  return kaart('Vaakst gezien', balken(tel(D.matchen.flatMap(m => [m.thuis, m.uit])).slice(0, 15)));
+}
+function kaarten(q) {
+  const l = D.kaarten.filter(k => norm(k.club).includes(q));
+  if (!l.length) return '';
+  const aantal = (lijst, soort) => lijst.filter(k => k.kaart === soort).length;
+
+  const perSpeler = {};
+  l.forEach(k => {
+    if (!k.nr) return;
+    const sleutel = norm(k.club) + '|' + k.nr;
+    if (!perSpeler[sleutel]) perSpeler[sleutel] = { naam: k.club + ' · nr. ' + k.nr, g: 0, g2: 0, r: 0, tot: 0 };
+    if (k.kaart === 'Geel') perSpeler[sleutel].g++;
+    else if (k.kaart === '2de geel') perSpeler[sleutel].g2++;
+    else if (k.kaart === 'Rood') perSpeler[sleutel].r++;
+    perSpeler[sleutel].tot++;
+  });
+
+  const spelersHtml = Object.values(perSpeler)
+    .sort((a, b) => b.tot - a.tot || b.r - a.r || b.g2 - a.g2)
+    .slice(0, 8)
+    .map(p => {
+      const rechts = [
+        p.g ? ic('Geel') + ' ' + p.g : '',
+        p.g2 ? ic('2de geel') + ' ' + p.g2 : '',
+        p.r ? ic('Rood') + ' ' + p.r : ''
+      ].filter(Boolean).join('&nbsp;&nbsp;');
+      return '<div class="item" style="align-items:center">' +
+        '<span style="flex:1">' + esc(p.naam) + '</span>' +
+        '<span style="white-space:nowrap;font-size:13px">' + rechts + '</span></div>';
+    }).join('');
+
+  return kaart('Jouw kaarten', '<div class="kaarten">' + ['Geel', '2de geel', 'Rood'].map(s =>
+      '<span>' + ic(s) + ' ' + aantal(l, s) + '</span>').join('') + '</div>' + spelersHtml);
+}
+function zoek() {
+  const q = norm(document.getElementById('zoek').value);
+  const l = D.matchen.filter(m => norm(m.thuis).includes(q) || norm(m.uit).includes(q));
+  document.getElementById('res').innerHTML = q ? kaarten(q) + kaart(l.length + ' matchen', lijnen(l)) : topClubs();
+}
+function toon(naam) {
+  document.querySelector('nav').innerHTML = Object.keys(schermen).map(n =>
+    '<button class="' + (n === naam ? 'actief' : '') + '" onclick="toon(\'' + n + '\')">' + n + '</button>').join('');
+  document.querySelector('main').innerHTML = schermen[naam]();
+}
+function bewaar(knop) {
+  const v = id => document.getElementById(id).value.trim();
+  const status = document.getElementById('status');
+  knop.disabled = true;
+  status.textContent = 'Bezig...';
+  fetch(API_URL, {
+    method: 'POST',
+    body: JSON.stringify({ actie: 'bewaarNotitie', data: { w: v('w'), goed: v('goed'), beter: v('beter') } })
+  })
+    .then(r => r.json())
+    .then(res => {
+      if (!res.ok) throw new Error(res.fout);
+      D.notities = res.data;
+      toon('Logboek');
+    })
+    .catch(e => { knop.disabled = false; status.textContent = e.message; });
+}
+function coach(knop) {
+  const advies = document.getElementById('advies');
+  knop.disabled = true;
+  advies.textContent = 'Even denken...';
+  fetch(API_URL, {
+    method: 'POST',
+    body: JSON.stringify({ actie: 'analyseer' })
+  })
+    .then(r => r.json())
+    .then(res => {
+      knop.disabled = false;
+      if (!res.ok) throw new Error(res.fout);
+      advies.textContent = res.data;
+    })
+    .catch(e => { knop.disabled = false; advies.textContent = e.message; });
+}
+
+fetch(API_URL)
+  .then(r => r.json())
+  .then(data => { D = data; toon('Overzicht'); })
+  .catch(() => { document.querySelector('main').innerHTML = '<section><p>Kon data niet laden.</p></section>'; });
+</script>
+</body>
+</html>
