@@ -43,6 +43,7 @@
     .kaarten{display:flex;gap:22px;margin:4px 0 8px;font-size:15px;align-items:center}
     input,select,textarea{width:100%;box-sizing:border-box;background:#2a2a2a;color:#eee;border:0;border-radius:12px;padding:12px;font:15px Roboto,Arial,sans-serif;margin-bottom:8px}
     #zoek{background:#1f1f1f;margin-bottom:10px}
+    .fout{color:#f09595}
   </style>
 </head>
 <body>
@@ -50,8 +51,10 @@
 <main><section><p>Data laden...</p></section></main>
 <script>
 const API_URL = 'https://script.google.com/macros/s/AKfycbxGmRq-0ppRFDaDp4zMhrX9ApGPVMmzBbct8-D3fym-lyqg2affg7qQk5RId4vnkskm1w/exec';
+const TOKEN_KEY = 'arbitrage_token';
 let D = null;
 
+const getToken = () => localStorage.getItem(TOKEN_KEY) || '';
 const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
 const norm = s => String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
 const basis = s => norm(String(s).replace(/ (B|U\d+)$/i,''));
@@ -78,6 +81,41 @@ const lijnen = l => l.slice().sort((a, b) => b.s.localeCompare(a.s) || b.t - a.t
   item('', esc(m.thuis + ' - ' + m.uit), esc((m.d || m.s) + ' · ' + m.rol + ' ' + m.cat))).join('');
 const notitieHtml = l => l.map(n => '<div class="item"><span style="flex:1;white-space:pre-wrap"><b>' + esc(n.w) + '</b>\n' +
   (n.goed ? '+ ' + esc(n.goed) + '\n' : '') + (n.beter ? '→ ' + esc(n.beter) : '') + '</span></div>').join('');
+
+function vraagToken(melding) {
+  document.querySelector('nav').innerHTML = '';
+  document.querySelector('main').innerHTML = kaart('Toegangscode',
+    '<input id="tok" type="password" placeholder="Voer je geheime code in" onkeydown="if(event.key===\'Enter\')slaTokenOp()">' +
+    '<button onclick="slaTokenOp()">Openen</button>' +
+    (melding ? '<p class="fout">' + esc(melding) + '</p>' : ''));
+}
+
+function slaTokenOp() {
+  const t = document.getElementById('tok').value.trim();
+  if (!t) return;
+  localStorage.setItem(TOKEN_KEY, t);
+  laadData();
+}
+
+function laadData() {
+  const token = getToken();
+  if (!token) { vraagToken(''); return; }
+  document.querySelector('main').innerHTML = '<section><p>Data laden...</p></section>';
+  fetch(API_URL + '?token=' + encodeURIComponent(token))
+    .then(r => r.json())
+    .then(res => {
+      if (!res.ok) {
+        localStorage.removeItem(TOKEN_KEY);
+        vraagToken('Verkeerde code. Probeer opnieuw.');
+        return;
+      }
+      D = res.data;
+      toon('Overzicht');
+    })
+    .catch(() => {
+      document.querySelector('main').innerHTML = '<section><p>Kon data niet laden.</p><button onclick="laadData()">Opnieuw proberen</button></section>';
+    });
+}
 
 const schermen = {
   Overzicht() {
@@ -181,7 +219,7 @@ function bewaar(knop) {
   status.textContent = 'Bezig...';
   fetch(API_URL, {
     method: 'POST',
-    body: JSON.stringify({ actie: 'bewaarNotitie', data: { w: v('w'), goed: v('goed'), beter: v('beter') } })
+    body: JSON.stringify({ token: getToken(), actie: 'bewaarNotitie', data: { w: v('w'), goed: v('goed'), beter: v('beter') } })
   })
     .then(r => r.json())
     .then(res => {
@@ -197,7 +235,7 @@ function coach(knop) {
   advies.textContent = 'Even denken...';
   fetch(API_URL, {
     method: 'POST',
-    body: JSON.stringify({ actie: 'analyseer' })
+    body: JSON.stringify({ token: getToken(), actie: 'analyseer' })
   })
     .then(r => r.json())
     .then(res => {
@@ -208,11 +246,8 @@ function coach(knop) {
     .catch(e => { knop.disabled = false; advies.textContent = e.message; });
 }
 
-fetch(API_URL)
-  .then(r => r.json())
-  .then(data => { D = data; toon('Overzicht'); })
-  .catch(() => { document.querySelector('main').innerHTML = '<section><p>Kon data niet laden.</p></section>'; });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+laadData();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 </script>
 </body>
 </html>
