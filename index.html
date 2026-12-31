@@ -172,7 +172,10 @@ const schermen = {
       kaart('Eerder met deze ploegen', lijnen(eerder)) + kaart('Je notities', notitieHtml(notities));
   },
   Logboek() {
-    const recent = D.matchen.filter(m => m.t && m.t <= Date.now()).sort((a, b) => b.t - a.t).slice(0, 10)
+    // Afgelopen 7 dagen, en altijd minstens de laatste 2 wedstrijden
+    const gespeeld = D.matchen.filter(m => m.t && m.t <= Date.now()).sort((a, b) => b.t - a.t);
+    const weekGeleden = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const recent = gespeeld.filter((m, i) => i < 2 || m.t >= weekGeleden)
       .map(m => m.d + ' ' + m.thuis + ' - ' + m.uit);
     return kaart('Nieuwe notitie', '<select id="w">' + recent.map(r => '<option>' + esc(r) + '</option>').join('') + '</select>' +
         '<textarea id="goed" rows="3" placeholder="Wat ging goed?"></textarea>' +
