@@ -85,16 +85,32 @@ const notitieHtml = l => l.map(n => '<div class="item"><span style="flex:1;white
 function vraagToken(melding) {
   document.querySelector('nav').innerHTML = '';
   document.querySelector('main').innerHTML = kaart('Toegangscode',
-    '<input id="tok" type="password" placeholder="Voer je geheime code in" onkeydown="if(event.key===\'Enter\')slaTokenOp()">' +
-    '<button onclick="slaTokenOp()">Openen</button>' +
+'<form onsubmit="slaTokenOp(); return false">' +
+      '<input type="text" name="username" autocomplete="username" value="arbitrage" readonly tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none">' +
+      '<input id="tok" name="password" type="password" autocomplete="current-password" placeholder="Voer je geheime code in">' +
+      '<button type="submit">Openen</button>' +
+    '</form>' +
     (melding ? '<p class="fout">' + esc(melding) + '</p>' : ''));
 }
+
+let nieuweCode = '';
 
 function slaTokenOp() {
   const t = document.getElementById('tok').value.trim();
   if (!t) return;
+  nieuweCode = t;
   localStorage.setItem(TOKEN_KEY, t);
   laadData();
+}
+
+// Pas na een juiste code vragen om ze in de wachtwoordbeheerder te bewaren
+function bewaarCode() {
+  if (!nieuweCode) return;
+  const code = nieuweCode;
+  nieuweCode = '';
+  if (!window.PasswordCredential) return;
+  navigator.credentials.store(new PasswordCredential({ id: 'arbitrage', password: code, name: 'Arbitrage' }))
+    .catch(() => {});
 }
 
 function laadData() {
@@ -109,6 +125,7 @@ function laadData() {
         vraagToken('Verkeerde code. Probeer opnieuw.');
         return;
       }
+      bewaarCode();
       D = res.data;
       toon('Overzicht');
     })
